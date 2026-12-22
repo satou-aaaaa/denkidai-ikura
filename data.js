@@ -158,6 +158,24 @@
       return { media: MEDIA[md], q: `古い${what}は1年に${o}kWh、新しい${what}は1年に${nw}kWhの電気を使う。買いかえると、1年の電気代はいくら安くなる？（1kWh＝31円）`, opts: optsOf(R, yen(d * PRICE), [yen(nw * PRICE), yen(o * PRICE), yen(d * PRICE * 10), yen(d), yen(d * PRICE / 12)], 4), ans: yen(d * PRICE), grp: "sa", v: `${what}:${o}:${d}:${md}`,
         why: `電気の量の差は ${o} − ${nw} ＝ ${d}kWh。× 31 ＝ ${yen(d * PRICE)}です。` };
     },
+    // 2つの家電をあわせた電気代（2026-12-24 から）
+    goukei(R) {
+      const a1 = devOf(R), a2 = devOf(R), h1 = ri(R, 1, 6), h2 = ri(R, 1, 6), k = (a1[1] * h1 + a2[1] * h2) / 1000, c = k * PRICE, md = ri(R, 0, MEDIA.length - 1);
+      return { media: MEDIA[md], q: `${a1[1]}Wの${a1[0]}を${h1}時間、${a2[1]}Wの${a2[0]}を${h2}時間使った。電気代は合わせていくら？（1kWh＝31円）`, opts: optsOf(R, yen(c), [yen(k), yen((a1[1] * h1 + a2[1]) / 1000 * PRICE), yen(c * 10), yen(c / 10), yen(Math.max(a1[1], a2[1]) * (h1 + h2) / 1000 * PRICE)], 4), ans: yen(c), grp: "dai", v: `${a1.join(":")}:${h1}:${a2.join(":")}:${h2}:${md}`,
+        why: `${a1[1]} × ${h1} ＝ ${fmt(a1[1] * h1)}Wh、${a2[1]} × ${h2} ＝ ${fmt(a2[1] * h2)}Wh。合わせて ${kwh(k)}（÷ 1000）。× 31 ＝ ${yen(c)}です。` };
+    },
+    // 1日○時間ずつ、1年の電気代（2026-12-24 から）
+    nenkan(R) {
+      const [n, W] = devOf(R, LOW), h = ri(R, 1, 6), k = W * h * 365 / 1000, a = k * PRICE, md = ri(R, 0, MEDIA.length - 1);
+      return { media: MEDIA[md], q: `${W}Wの${n}を、1日${h}時間ずつ1年（365日）使う。1年の電気代はおよそ？（1kWh＝31円）`, opts: optsOf(R, about(a), [about(a / 12), about(a * 10), about(a / 10), about(k), about(W * h * 30 / 1000 * PRICE)], 4), ans: about(a), grp: "dai", v: `${n}:${W}:${h}:${md}`,
+        why: `1日は ${W} × ${h} ÷ 1000 ＝ ${kwh(W * h / 1000)}。365日で ${kwh(k)}。× 31 ＝ ${yen(Math.round(a * 100) / 100)}で、およそ${fmt(Math.round(a))}円です。` };
+    },
+    // 買いかえで、電気代の差で元が取れるのは何年後（2026-12-24 から）
+    motoru(R) {
+      const o = ri(R, 35, 60) * 10, d = ri(R, 5, 30) * 10, nw = o - d, y = ri(R, 2, 10), P = y * d * PRICE, md = ri(R, 0, MEDIA.length - 1), what = pick(R, ["冷蔵庫", "エアコン", "テレビ"]);
+      return { media: MEDIA[md], q: `古い${what}は1年に${o}kWh、新しい${what}は1年に${nw}kWhの電気を使う。新しい${what}は、古いものより${yen(P)}高い。電気代の差で元が取れるのは何年後？（1kWh＝31円）`, opts: optsOf(R, `${y}年`, [`${y * 2}年`, `${y + 1}年`, y > 1 ? `${y - 1}年` : "", `${Math.max(1, Math.round(P / (o * PRICE)))}年`, `${Math.max(1, Math.round(P / (nw * PRICE)))}年`, `${y + 2}年`], 4), ans: `${y}年`, grp: "sa", v: `${what}:${o}:${d}:${y}:${md}`,
+        why: `電気の量の差は ${o} − ${nw} ＝ ${d}kWh。× 31 ＝ 1年に ${yen(d * PRICE)}安くなる。${yen(P)} ÷ ${yen(d * PRICE)} ＝ ${y}年で元が取れます。` };
+    },
   };
 
   const KINDS = [
@@ -171,10 +189,15 @@
     { id: "nanW", lv: 2, name: "何Wの家電？", src: ["eftc"], look: "電気代 → kWh → 1時間の kWh → W の順にもどります。", key: "W ＝ 電気代 ÷ 31 ÷ 時間 × 1000" },
     { id: "taiki", lv: 2, name: "待機電力の1年", src: ["eftc", "enecho"], look: "1年は 24時間 × 365日 ＝ 8,760時間です。", key: "W × 8,760 ÷ 1000 × 31" },
     { id: "kaikae", lv: 2, name: "買いかえで安くなる", src: ["eftc", "enecho"], look: "1年の kWh の差に、31円をかけます。", key: "（古い kWh − 新しい kWh）× 31" },
+    // 2026-12-24 から出す種類（from）。上級の種類が4つしか無く、毎日3問を前の日と重ねずに出せなかったので足した。出す日の前（〜12-23）の問題は変えない
+    { id: "goukei", lv: 2, from: "2026-12-24", name: "2つの家電の合計", src: ["eftc"], look: "それぞれの kWh を出して、足してから31円をかけます。", key: "（W × 時間 ÷ 1000 の合計）× 31" },
+    { id: "nenkan", lv: 2, from: "2026-12-24", name: "1年の電気代", src: ["eftc"], look: "1日の kWh を出して、365日分にします。", key: "1日の kWh × 365日 × 31円" },
+    { id: "motoru", lv: 2, from: "2026-12-24", name: "買いかえで元が取れる年", src: ["eftc", "enecho"], look: "1年に安くなる電気代で、高くなった値段をわります。", key: "高くなった値段 ÷（1年の kWh の差 × 31円）" },
   ];
   for (const k of KINDS) k.make = MK[k.id];
   const BY = Object.fromEntries(KINDS.map((k) => [k.id, k]));
-  const kindsOf = (lv) => KINDS.filter((k) => k.lv === lv).map((k) => k.id);
+  // date を渡すと、その日に出す種類だけ（from より前の日は新しい種類を入れない＝過去の日の問題を変えない）。渡さないと全部（練習・とことん・計算帳）
+  const kindsOf = (lv, date) => KINDS.filter((k) => k.lv === lv && (!k.from || !date || !/^\d{4}-\d\d-\d\d$/.test(date) || date >= k.from)).map((k) => k.id);
 
   // part:seedOf:begin（shared-workflows の template/parts/data/seedOf.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
   function seedOf(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -195,15 +218,42 @@
 
   // 今日の5問（やさしい2・ふつう2・むずかしい1）。種類は重ねない
   function dailyTags(date) {
-    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
+    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0, date), 2), n = pickN(R, kindsOf(1, date), 2), h = pickN(R, kindsOf(2, date), 1);
     return [...e, ...n, ...h].map((id, i) => `${id}|${date}:d${i}`);
   }
-  // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）
+  // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）。
+  // 2026-12-24 以降の日は、前の日の上級に出た種類を出さず、前の2日の種類も後回しにする（毎日同じ問いが続かないように）。
+  // 1日3つを前の日と重ねずに、今日のむずかしいも除いて出すには、むずかしい種類が7つ以上要る。過去の日（〜12-23）は今までの選び方のまま変えない
+  const HARD_FROM = "2026-12-24", HARD_EXTRA = [];
+  const DAY = 864e5, dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const hardOld = (date) => {
+    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date));
+    return pickN(R, kindsOf(2, date).filter((x) => x !== dh), 3);
+  };
+  const hardMemo = new Map();
+  function hardKinds(date) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < HARD_FROM) return hardOld(date);
+    if (hardMemo.has(date)) return hardMemo.get(date);
+    // HARD_FROM から順に決める（前の日の結果を使うため）。同じ日付はいつも同じ結果になる
+    for (let ms = Date.parse(HARD_FROM); dayStr(ms) <= date; ms += DAY) {
+      const d = dayStr(ms);
+      if (hardMemo.has(d)) continue;
+      const p1 = hardKinds(dayStr(ms - DAY)), p2 = hardKinds(dayStr(ms - 2 * DAY));
+      const dh = dailyTags(d)[4].split("|")[0], R = rng(seedOf("hard:" + d));
+      // まずむずかしい種類から（前の2日を避ける→前の日を避ける）、足りなければ足すふつうの種類を1つ、まだ足りなければ残りの順
+      const main = kindsOf(2, d).filter((x) => x !== dh), ext = HARD_EXTRA.filter((x) => x !== dh), h = pickN(R, main.filter((x) => !p1.includes(x) && !p2.includes(x)), 3);
+      const add = (arr, k = 3) => { if (h.length < 3) h.push(...pickN(R, arr.filter((x) => !h.includes(x)), Math.min(k, 3 - h.length))); };
+      add(main.filter((x) => !p1.includes(x)));
+      add(ext.filter((x) => !p1.includes(x) && !p2.includes(x)), 1); add(ext.filter((x) => !p1.includes(x)), 1);
+      add(main); add(ext);
+      hardMemo.set(d, h);
+    }
+    return hardMemo.get(date);
+  }
   function hardTags(date) {
-    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOf(2).filter((x) => x !== dh), 3);
-    return h.map((id, i) => `${id}|${date}:h${i}`);
+    return hardKinds(date).map((id, i) => `${id}|${date}:h${i}`);
   }
 
-  const DKD = { KINDS, BY, GROUPS, LV, SRC, PRICE, DEV, kindsOf, seedOf, rng, make, keyOf, dailyTags, hardTags, pickN };
+  const DKD = { KINDS, BY, GROUPS, LV, SRC, PRICE, DEV, kindsOf, seedOf, rng, make, keyOf, dailyTags, hardTags, HARD_FROM, HARD_EXTRA, FRESH_FROM, pickN };
   if (typeof module !== "undefined" && module.exports) module.exports = DKD; else root.DKD = DKD;
 })(typeof self !== "undefined" ? self : this);
